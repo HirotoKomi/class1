@@ -40,13 +40,14 @@ UNARY = ("sin","cos","tan","asin","acos","atan","log","√","x²","10^x","e^x")
 class CalculatorApp(ft.Container):
     def init(self):
         self.reset()
-        self.width = 350
+        self.width = 450
         # Trueならば度表示、Falseならばラジアン表示
         self.deg_mode = True 
         self.bgcolor = ft.Colors.BLACK
         self.border_radius = ft.BorderRadius.all(20)
         self.padding = 20
         self.result = ft.Text(value="0", color=ft.Colors.WHITE, size=20)
+        self.expression = ft.Text(value="", color=ft.Colors.WHITE_54, size=15)
         click = self.button_clicked
 
         self.deg_button = ScienceButton(content="Deg", on_click=click)
@@ -56,6 +57,10 @@ class CalculatorApp(ft.Container):
         
         self.content = ft.Column(
             controls=[
+                ft.Row(
+                    controls=[self.expression],
+                    alignment=ft.MainAxisAlignment.END,
+                ),
                 ft.Row(
                     controls=[self.result],
                     alignment=ft.MainAxisAlignment.END,
@@ -112,9 +117,11 @@ class CalculatorApp(ft.Container):
         print(f"Button clicked with data = {data}")
         if self.result.value == "Error" or data == "AC":
             self.result.value = "0"
+            self.expression.value = ""
             self.reset()
 
         elif data in ("1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "."):
+            self.term = None
             if self.result.value == "0" or self.new_operand:
                 self.result.value = data
                 self.new_operand = False
@@ -122,6 +129,9 @@ class CalculatorApp(ft.Container):
                 self.result.value = self.result.value + data
 
         elif data in BINARY:
+            self.history += f"{self.current_text()} {data}"
+            self.term = None
+            self.expression.value = self.history
             self.result.value = self.calculate(
                 self.operand1, float(self.result.value), self.operator
             )
@@ -133,16 +143,21 @@ class CalculatorApp(ft.Container):
             self.new_operand = True
 
         elif data in ("="):
+            text = self.history + self.current_text() + " ="
             self.result.value = self.calculate(
                 self.operand1, float(self.result.value), self.operator
             )
             self.reset()
+            self.expression.value = text
 
         elif data in ("%"):
+            text = self.current_text() + "%"
             self.result.value = self.format_number(float(self.result.value) / 100)
             self.reset()
+            self.expression.value = text
 
         elif data in ("+/-"):
+            self.term = None
             if float(self.result.value) > 0:
                 self.result.value = "-" + str(self.result.value)
 
@@ -153,10 +168,12 @@ class CalculatorApp(ft.Container):
 
         elif data in ("π"):
             self.result.value = self.format_number(math.pi)
+            self.term = "π"
             self.new_operand = True
 
         elif data in ("e"):
             self.result.value = self.format_number(math.e)
+            self.term = "e"
             self.new_operand = True
 
         elif data in ("Deg", "Rad"):
@@ -164,7 +181,9 @@ class CalculatorApp(ft.Container):
             e.control.content = "Deg" if self.deg_mode else "Rad"
 
         elif data in UNARY:
+            old = self.current_text()
             self.result.value = self.apply_function(data,float(self.result.value))
+            self.term = self.term_for(data, old)
             self.new_operand = True
 
 
@@ -213,7 +232,21 @@ class CalculatorApp(ft.Container):
         self.operator = "+"
         self.operand1 = 0
         self.new_operand = True
+        self.history = ""
+        self.term = None
 
+    def current_text(self):
+        return self.term if self.term is not None else self.result.value
+
+    def term_for(self, name, old):
+        if name == "x²":
+            return f"({old})²"
+        if name == "10^x":
+            return f"10^({old})"
+        if name == "e^x":
+            return f"e^({old})"
+        return f"{name}({old})"
+    
     def apply_function(self, name, x):
         try:
             if name == "sin":
