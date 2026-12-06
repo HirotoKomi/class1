@@ -1,5 +1,5 @@
 from dataclasses import field
-
+import math
 import flet as ft
 
 
@@ -25,23 +25,44 @@ class ExtraActionButton(CalcButton):
     bgcolor: ft.Colors = ft.Colors.BLUE_GREY_100
     color: ft.Colors = ft.Colors.BLACK
 
+@ft.control
+class ScienceButton(CalcButton):
+    bgcolor: ft.Colors = ft.Colors.BLUE_GREY_800
+    color: ft.Colors = ft.Colors.WHITE
+
+DIGIT = ("0","1","2","3","4","5","6","7","8","9")
+BINARY = ("+","-","*","/","x^y")
+UNARY = ("sin","cos","tan","asin","acos","atan","log","√","x²","10^x","e^x")
+
+
 
 @ft.control
 class CalculatorApp(ft.Container):
     def init(self):
         self.reset()
         self.width = 350
+        # Trueならば度表示、Falseならばラジアン表示
+        self.deg_mode = True 
         self.bgcolor = ft.Colors.BLACK
         self.border_radius = ft.BorderRadius.all(20)
         self.padding = 20
         self.result = ft.Text(value="0", color=ft.Colors.WHITE, size=20)
+        click = self.button_clicked
 
+        self.deg_button = ScienceButton(content="Deg", on_click=click)
+        
+        def science(labels):
+            return [ScienceButton(content=label,on_click=click) for label in labels]    
+        
         self.content = ft.Column(
             controls=[
                 ft.Row(
                     controls=[self.result],
                     alignment=ft.MainAxisAlignment.END,
                 ),
+                ft.Row(controls=[self.deg_button,*science(["π", "e", "x^y"])]),
+                ft.Row(controls=science(["asin", "acos", "atan", "x²"])),
+                ft.Row(controls=science(["log", "ln", "10^x", "e^x"])),
                 ft.Row(
                     controls=[
                         ExtraActionButton(content="AC", on_click=self.button_clicked),
@@ -100,7 +121,7 @@ class CalculatorApp(ft.Container):
             else:
                 self.result.value = self.result.value + data
 
-        elif data in ("+", "-", "*", "/"):
+        elif data in BINARY:
             self.result.value = self.calculate(
                 self.operand1, float(self.result.value), self.operator
             )
@@ -118,7 +139,7 @@ class CalculatorApp(ft.Container):
             self.reset()
 
         elif data in ("%"):
-            self.result.value = float(self.result.value) / 100
+            self.result.value = self.format_number(float(self.result.value) / 100)
             self.reset()
 
         elif data in ("+/-"):
@@ -130,34 +151,103 @@ class CalculatorApp(ft.Container):
                     self.format_number(abs(float(self.result.value)))
                 )
 
+        elif data in ("π"):
+            self.result.value = self.format_number(math.pi)
+            self.new_operand = True
+
+        elif data in ("e"):
+            self.result.value = self.format_number(math.e)
+            self.new_operand = True
+
+        elif data in ("Deg", "Rad"):
+            self.deg_mode = not self.deg_mode
+            e.control.content = "Deg" if self.deg_mode else "Rad"
+
+        elif data in UNARY:
+            self.result.value = self.apply_function(data,float(self.result.value))
+            self.new_operand = True
+
+
         self.update()
 
     def format_number(self, num):
-        if num % 1 == 0:
-            return int(num)
-        else:
-            return num
+
+        if isinstance(num, complex) or math.isnan(num) or math.isinf(num):
+            return "Error"
+        num = round(num, 10)
+        if float(num).is_integer():
+            return str(int(num))
+        if float(num).is_integer():
+            return str(int(num))
+        return str(num)
+
+    def to_rad(self,x):
+        return math.radians(x) if self.deg_mode else x
+
+    def from_rad(self,x):
+        return math.degrees(x) if self.deg_mode else x
 
     def calculate(self, operand1, operand2, operator):
-        if operator == "+":
-            return self.format_number(operand1 + operand2)
+        try:
+            if operator == "+":
+                return self.format_number(operand1 + operand2)
 
-        elif operator == "-":
-            return self.format_number(operand1 - operand2)
+            elif operator == "-":
+                return self.format_number(operand1 - operand2)
 
-        elif operator == "*":
-            return self.format_number(operand1 * operand2)
+            elif operator == "*":
+                return self.format_number(operand1 * operand2)
 
-        elif operator == "/":
-            if operand2 == 0:
-                return "Error"
-            else:
-                return self.format_number(operand1 / operand2)
+            elif operator == "/":
+                if operand2 == 0:
+                    return "Error"
+                else:
+                    return self.format_number(operand1 / operand2)
+
+            elif operator == "x^y":
+                return self.format_number(operand1 ** operand2)
+        except (ValueError, OverflowError, ZeroDivisionError):
+            return "Error"
 
     def reset(self):
         self.operator = "+"
         self.operand1 = 0
         self.new_operand = True
+
+    def apply_function(self, name, x):
+        try:
+            if name == "sin":
+                r = math.sin(self.to_rad(x))
+            elif name == "cos":
+                r = math.cos(self.to_rad(x))
+            elif name == "tan":
+                rad = self.to_rad(x)
+                if abs(math.cos(rad)) < 1e-12:  # 90° など tan が定義されない点
+                    return "Error"
+                r = math.tan(rad)
+            elif name == "asin":
+                r = self.from_rad(math.asin(x))
+            elif name == "acos":
+                r = self.from_rad(math.acos(x))
+            elif name == "atan":
+                r = self.from_rad(math.atan(x))
+            elif name == "log":  # 常用対数 log10
+                r = math.log10(x)
+            elif name == "ln":  # 自然対数 loge
+                r = math.log(x)
+            elif name == "√":
+                r = math.sqrt(x)
+            elif name == "x²":
+                r = x * x
+            elif name == "10^x":
+                r = 10**x
+            elif name == "e^x":
+                r = math.exp(x)
+            else:
+                return "Error"
+            return self.format_number(r)
+        except (ValueError, OverflowError, ZeroDivisionError):
+            return "Error"
 
 
 def main(page: ft.Page):
